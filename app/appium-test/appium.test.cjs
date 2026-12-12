@@ -23,7 +23,7 @@ async function create() {
   }
   async function expect(label) {
     const quoted=JSON.stringify(label);
-    await find(By.xpath('//*[contains(@text,'+quoted+') or contains(@content-desc,'+quoted+')]'),label,timeout);
+    await find(By.xpath('//*[contains(@text,'+quoted+') or contains(@content-desc,'+quoted+')]'),label);
   }
   async function submit(email,password) {
     for (const [index,value] of [email,password].entries()) {
