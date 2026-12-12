@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
 set -eu
+adb shell wm size 720x1600
+adb shell wm density 320
+adb shell input keyevent KEYCODE_WAKEUP
+adb shell wm dismiss-keyguard
 export NODE_PATH="$PWD/qa-tools/node_modules"
 (cd qa-tools && node_modules/.bin/appium --address 127.0.0.1 --port 4723) > appium.log 2>&1 &
 pid=$!
