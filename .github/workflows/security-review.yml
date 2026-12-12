@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: skill-exchange-qa-${{ github.ref }}
+  group: skill-exchange-qa-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: true
 
 permissions:

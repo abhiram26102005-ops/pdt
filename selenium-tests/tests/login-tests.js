@@ -30,12 +30,23 @@ async function create() {
     await click('Sign in or create an account');
   }
   async function fill(label,value) {
-    const field = await driver.wait(async()=> (await driver.findElements(By.css('input[aria-label="'+label+'"]')))[0], 3500, 'Missing input: '+label);
-    await field.click();
-    const active = await driver.switchTo().activeElement();
-    await active.sendKeys(Key.chord(Key.CONTROL,'a'), Key.BACK_SPACE);
-    if (value) await active.sendKeys(value);
-    assert.equal(await active.getProperty('value'), value);
+    const selector=By.css('input[aria-label="'+label+'"]');
+    for (let attempt=1; attempt<=2; attempt++) {
+      try {
+        const field=await driver.wait(async()=> (await driver.findElements(selector))[0],3500,'Missing input: '+label);
+        await field.click();
+        const active=await driver.switchTo().activeElement();
+        await active.sendKeys(Key.chord(Key.CONTROL,'a'),Key.BACK_SPACE);
+        if (value) await active.sendKeys(value);
+        await driver.wait(async()=>{
+          const current=await driver.switchTo().activeElement();
+          return (await current.getProperty('value')) === value;
+        },1000,'Value did not settle for '+label);
+        return;
+      } catch(error) {
+        if (attempt===2 || !/settle|stale element|not interactable/i.test(error.message)) throw error;
+      }
+    }
   }
   async function submit(email,password) {
     await fill('Email',email);
