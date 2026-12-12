@@ -3,3 +3,4 @@ public/.last_build_id
 *-results.json
 qa-tools/chromedriver*
 qa-tools/chrome-versions.json
+.security-scan/

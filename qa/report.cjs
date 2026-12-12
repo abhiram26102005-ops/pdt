@@ -23,7 +23,10 @@ function sheet(book,name,columns,records) {
   return tab;
 }
 async function e2e(filename,source) {
-  const cases=read(source);
+  const cases=fs.existsSync(path.join(dir,source)) ? read(source) :
+    require('./cases.cjs').map(test=>({...test,
+      platform:source.startsWith('appium')?'Appium':'Selenium',status:'Blocked',
+      durationMs:null,detail:'The runner produced no results. See the associated Actions job log.'}));
   if(cases.length!==305 || new Set(cases.map(c=>c.id)).size!==305) throw Error('Expected 305 distinct case IDs');
   const book=new Excel.Workbook();
   const summary=sheet(book,'Summary',[['Metric',24],['Value',55]],[
@@ -65,7 +68,16 @@ async function load() {
   await book.xlsx.writeFile(path.join(dir,'Baseline_Load_Test.xlsx'));
 }
 
-Promise.all([
-  e2e('Appium_E2E_Results.xlsx','appium-results.json'),
-  e2e('Selenium_E2E_Results.xlsx','selenium-results.json'),load()
-]).catch(error=>{console.error(error);process.exitCode=1;});
+const reports = {
+  appium: () => e2e('Appium_E2E_Results.xlsx','appium-results.json'),
+  selenium: () => e2e('Selenium_E2E_Results.xlsx','selenium-results.json'),
+  load,
+};
+module.exports = {sheet};
+if (require.main === module) {
+  const requested = process.argv[3] ? [process.argv[3]] : Object.keys(reports);
+  Promise.all(requested.map(key=>reports[key]())).catch(error=>{
+    console.error(error);
+    process.exitCode=1;
+  });
+}

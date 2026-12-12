@@ -1,0 +1,94 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function participant(data) {
+      return signedIn() && request.auth.uid in data.participants;
+    }
+
+    function validPair(data) {
+      return data.from is string && data.to is string && data.from != data.to
+        && data.participants == [data.from, data.to]
+        && exists(/databases/$(db)/documents/profiles/$(data.to));
+    }
+
+    function validExchange(data, exchangeId) {
+      return data.keys().hasOnly(['id', 'from', 'to', 'participants', 'learn', 'teach', 'status', 'session', 'finished'])
+        && data.id == exchangeId && validPair(data)
+        && data.learn is string && data.learn.size() > 0 && data.learn.size() <= 60
+        && data.teach is string && data.teach.size() <= 60
+        && (data.session == null || (data.session is string && data.session.size() <= 35))
+        && (data.finished == null || (data.finished is string && data.finished.size() <= 35));
+    }
+
+    match /profiles/{uid} {
+      allow get: if signedIn();
+      allow list: if signedIn() && resource.data.visible == true;
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.id == uid
+        && request.resource.data.keys().hasOnly(['id', 'name', 'bio', 'offers', 'wants', 'slots', 'format', 'photo', 'rating', 'review', 'completed', 'xp', 'visible'])
+        && request.resource.data.name is string && request.resource.data.name.size() >= 2 && request.resource.data.name.size() <= 60
+        && request.resource.data.bio is string && request.resource.data.bio.size() <= 300
+        && request.resource.data.offers is map && request.resource.data.offers.size() <= 28
+        && request.resource.data.wants is map && request.resource.data.wants.size() <= 28
+        && request.resource.data.slots is list && request.resource.data.slots.size() <= 4
+        && request.resource.data.format in ['Guided practice', 'Project-based', 'Conversation', 'Structured lessons']
+        && request.resource.data.photo in ['', 'storage:avatars/' + uid]
+        && request.resource.data.rating == 0 && request.resource.data.review == ''
+        && request.resource.data.completed is int && request.resource.data.completed >= 0
+        && request.resource.data.xp is int && request.resource.data.xp == 50 * request.resource.data.completed
+        && request.resource.data.visible is bool;
+    }
+
+    match /exchanges/{exchangeId} {
+      allow read: if participant(resource.data);
+      allow create: if signedIn() && request.auth.uid == request.resource.data.from
+        && validExchange(request.resource.data, exchangeId)
+        && request.resource.data.status == 'pending'
+        && request.resource.data.session == null && request.resource.data.finished == null;
+      allow update: if participant(resource.data) && validExchange(request.resource.data, exchangeId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'session', 'finished'])
+        && (
+          (resource.data.status == 'pending' && request.resource.data.session == null
+            && request.resource.data.finished == null
+            && (request.resource.data.status == 'rejected'
+              || (request.resource.data.status == 'accepted' && request.auth.uid == resource.data.to)))
+          || (resource.data.status == 'accepted'
+            && ((request.resource.data.status == 'accepted' && request.resource.data.session is string
+              && request.resource.data.finished == null)
+              || (request.resource.data.status == 'completed' && resource.data.session is string
+                && request.resource.data.session == resource.data.session && request.resource.data.finished is string)))
+        );
+    }
+
+    match /messages/{messageId} {
+      allow read: if participant(resource.data);
+      allow create: if signedIn() && request.auth.uid == request.resource.data.from
+        && request.resource.data.keys().hasOnly(['id', 'from', 'to', 'participants', 'text', 'time'])
+        && request.resource.data.id == messageId && validPair(request.resource.data)
+        && request.resource.data.text is string && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 2000
+        && request.resource.data.time is string && request.resource.data.time.size() <= 35;
+    }
+
+    match /reviews/{reviewId} {
+      function exchange() {
+        return get(/databases/$(db)/documents/exchanges/$(request.resource.data.exchange)).data;
+      }
+
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['id', 'exchange', 'author', 'subject', 'stars', 'text'])
+        && request.resource.data.author == request.auth.uid
+        && request.resource.data.subject != request.auth.uid
+        && request.resource.data.id == reviewId
+        && reviewId == request.resource.data.exchange + '_' + request.auth.uid
+        && exchange().status == 'completed'
+        && request.auth.uid in exchange().participants && request.resource.data.subject in exchange().participants
+        && request.resource.data.stars is int && request.resource.data.stars >= 1 && request.resource.data.stars <= 5
+        && request.resource.data.text is string && request.resource.data.text.size() <= 500;
+    }
+  }
+}

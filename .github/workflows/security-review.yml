@@ -1,0 +1,133 @@
+name: Skill Exchange AI QA
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  selenium:
+    name: Selenium - Website E2E (305)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - run: npm ci --prefix qa-tools --legacy-peer-deps
+      - name: Run Selenium
+        run: NODE_PATH="$PWD/qa-tools/node_modules" node selenium-tests/tests/login-tests.js selenium-results.json
+      - name: Generate Excel
+        if: always()
+        run: NODE_PATH="$PWD/qa-tools/node_modules" node qa/report.cjs . selenium
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: selenium-web-report
+          path: Selenium_E2E_Results.xlsx
+          if-no-files-found: error
+
+  appium:
+    name: Appium - Android E2E (305)
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - run: npm ci --prefix qa-tools --legacy-peer-deps
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: bash qa/run-appium.sh
+      - name: Generate Excel
+        if: always()
+        run: NODE_PATH="$PWD/qa-tools/node_modules" node qa/report.cjs . appium
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: appium-android-report
+          path: Appium_E2E_Results.xlsx
+          if-no-files-found: error
+
+  baseline:
+    name: Load testing - 100 users, 60 seconds
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - run: npm ci --prefix qa-tools --legacy-peer-deps
+      - run: node load-tests/baseline.cjs baseline-results.json
+      - run: NODE_PATH="$PWD/qa-tools/node_modules" node qa/report.cjs . load
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: baseline-load-report
+          path: Baseline_Load_Test.xlsx
+          if-no-files-found: error
+
+  security:
+    name: Security - Static review and dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - run: npm ci --prefix qa-tools --legacy-peer-deps
+      - name: Run defensive scans
+        run: bash security/scans.sh
+      - name: Generate reports and apply Critical gate
+        if: always()
+        run: NODE_PATH="$PWD/qa-tools/node_modules" node security/review.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: security-review-report
+          path: Vulnerability Test Results/
+          if-no-files-found: error
+
+  summary:
+    name: QA summary and Excel downloads
+    needs: [selenium, appium, baseline, security]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish summary
+        env:
+          SELENIUM: ${{ needs.selenium.result }}
+          APPIUM: ${{ needs.appium.result }}
+          BASELINE: ${{ needs.baseline.result }}
+          SECURITY: ${{ needs.security.result }}
+        run: |
+          base="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID#artifacts"
+          {
+            echo '## Skill Exchange AI QA'
+            echo '| Suite | Job result | Excel artifact |'
+            echo '|---|---|---|'
+            echo "| Selenium | $SELENIUM | [selenium-web-report]($base) |"
+            echo "| Appium | $APPIUM | [appium-android-report]($base) |"
+            echo "| Baseline | $BASELINE | [baseline-load-report]($base) |"
+            echo "| Security | $SECURITY | [security-review-report]($base) |"
+            echo 'Open each workbook for case statuses and test coverage.'
+          } >> "$GITHUB_STEP_SUMMARY"
