@@ -1,0 +1,29 @@
+name: Excel test reports
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'public/assets/*_Results.xlsx'
+      - 'public/assets/Baseline_Load_Test.xlsx'
+      - '.github/workflows/excel-test-reports.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish-reports:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Excel-test-reports
+          path: |
+            public/assets/Appium_E2E_Results.xlsx
+            public/assets/Selenium_E2E_Results.xlsx
+            public/assets/Baseline_Load_Test.xlsx
+          if-no-files-found: error
