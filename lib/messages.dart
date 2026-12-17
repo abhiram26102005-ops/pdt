@@ -334,26 +334,23 @@ class Conversation extends StatefulWidget {
   State<Conversation> createState() => _ConversationState();
 }
 
-class _ConversationState extends State<Conversation> {
-  static const callPrefix =
-      'Call invitation: https://meet.jit.si/SkillExchange';
-  static final callId = RegExp(r'^[A-Za-z0-9_-]{24}$');
+const callPrefix = 'Call invitation: https://meet.jit.si/SkillExchange';
+final callId = RegExp(r'^[A-Za-z0-9_-]{24}$');
 
-  Future<void> joinCall(Uri room) async {
-    try {
-      if (await launchUrl(room, mode: LaunchMode.externalApplication)) return;
-    } catch (_) {
-      // The device may have no browser able to open the room.
-    }
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Could not open the call in your browser.'),
-        ),
-      );
-    }
+Future<void> joinCall(BuildContext context, Uri room) async {
+  try {
+    if (await launchUrl(room, mode: LaunchMode.externalApplication)) return;
+  } catch (_) {
+    // The device may have no browser able to open the room.
   }
+  if (context.mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Could not open the call in your browser.')),
+    );
+  }
+}
 
+class _ConversationState extends State<Conversation> {
   final draft = TextEditingController();
   @override
   void dispose() {
@@ -466,7 +463,7 @@ class _ConversationState extends State<Conversation> {
                               child: OutlinedButton.icon(
                                 icon: const Icon(Icons.call),
                                 label: const Text('Join call · Jitsi Meet'),
-                                onPressed: () => joinCall(room),
+                                onPressed: () => joinCall(context, room),
                               ),
                             );
                           }

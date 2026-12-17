@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 
 import 'auth.dart';
-import 'device_store_native.dart' if (dart.library.js_interop) 'device_store_web.dart';
+import 'device_store_native.dart'
+    if (dart.library.js_interop) 'device_store_web.dart';
 import 'design.dart';
 import 'shell.dart';
+import 'messages.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'state.dart';
 
 void main() {
@@ -104,10 +107,85 @@ class SkillApp extends StatelessWidget {
       theme: appTheme(Brightness.light),
       darkTheme: appTheme(Brightness.dark),
       themeMode: state.theme,
+      builder: (context, child) => kIsWeb && state.online
+          ? _WebCalls(key: ValueKey(state.uid), state: state, child: child!)
+          : child!,
       home: AnimatedSwitcher(
         duration: const Duration(milliseconds: 260),
         child: state.member == null ? EntryScreen(state) : Shell(state),
       ),
     ),
   );
+}
+
+class _WebCalls extends StatefulWidget {
+  const _WebCalls({super.key, required this.state, required this.child});
+  final ExchangeState state;
+  final Widget child;
+  @override
+  State<_WebCalls> createState() => _WebCallsState();
+}
+
+class _WebCallsState extends State<_WebCalls> {
+  final dismissed = <String>{};
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.state;
+    final cutoff = s.now().subtract(const Duration(minutes: 2));
+    final invites =
+        s.notes
+            .where(
+              (n) =>
+                  n.to == s.uid &&
+                  n.time.isAfter(cutoff) &&
+                  !dismissed.contains(n.id) &&
+                  n.text.startsWith(callPrefix) &&
+                  callId.hasMatch(n.text.substring(callPrefix.length)),
+            )
+            .toList()
+          ..sort((a, b) => b.time.compareTo(a.time));
+    final call = invites.firstOrNull;
+    return Stack(
+      children: [
+        widget.child,
+        if (call != null)
+          SafeArea(
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: Card(
+                elevation: 8,
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      const Icon(Icons.phone_in_talk),
+                      Text(
+                        ' Incoming call from ${s.person(call.from)?.name ?? 'your partner'}  ',
+                      ),
+                      TextButton(
+                        onPressed: () => setState(() => dismissed.add(call.id)),
+                        child: const Text('Dismiss'),
+                      ),
+                      FilledButton(
+                        onPressed: () {
+                          joinCall(
+                            context,
+                            Uri.parse(
+                              call.text.substring('Call invitation: '.length),
+                            ),
+                          );
+                          setState(() => dismissed.add(call.id));
+                        },
+                        child: const Text('Answer'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
 }
