@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import 'package:url_launcher/url_launcher.dart';
+
+import 'data.dart' show randomId;
 import 'design.dart';
 import 'domain.dart';
 import 'reviews.dart';
@@ -332,6 +335,25 @@ class Conversation extends StatefulWidget {
 }
 
 class _ConversationState extends State<Conversation> {
+  static const callPrefix =
+      'Call invitation: https://meet.jit.si/SkillExchange';
+  static final callId = RegExp(r'^[A-Za-z0-9_-]{24}$');
+
+  Future<void> joinCall(Uri room) async {
+    try {
+      if (await launchUrl(room, mode: LaunchMode.externalApplication)) return;
+    } catch (_) {
+      // The device may have no browser able to open the room.
+    }
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not open the call in your browser.'),
+        ),
+      );
+    }
+  }
+
   final draft = TextEditingController();
   @override
   void dispose() {
@@ -362,6 +384,17 @@ class _ConversationState extends State<Conversation> {
         appBar: AppBar(
           title: Text(partner?.name ?? 'Conversation'),
           actions: [
+            IconButton(
+              tooltip: 'Invite to a call',
+              icon: const Icon(Icons.call_outlined),
+              onPressed: !s.online || s.busy
+                  ? null
+                  : () => perform(
+                      context,
+                      s,
+                      () => s.send(id, '$callPrefix${randomId()}'),
+                    ),
+            ),
             IconButton(
               tooltip: 'Schedule learning session',
               icon: const Icon(Icons.event_available_outlined),
@@ -418,6 +451,25 @@ class _ConversationState extends State<Conversation> {
                         itemCount: messages.length,
                         itemBuilder: (context, index) {
                           final item = messages[index];
+                          if (s.online &&
+                              item.text.startsWith(callPrefix) &&
+                              callId.hasMatch(
+                                item.text.substring(callPrefix.length),
+                              )) {
+                            final room = Uri.parse(
+                              item.text.substring('Call invitation: '.length),
+                            );
+                            return Align(
+                              alignment: item.from == s.uid
+                                  ? Alignment.centerRight
+                                  : Alignment.centerLeft,
+                              child: OutlinedButton.icon(
+                                icon: const Icon(Icons.call),
+                                label: const Text('Join call · Jitsi Meet'),
+                                onPressed: () => joinCall(room),
+                              ),
+                            );
+                          }
                           return Bubble(
                             item.text,
                             own: item.from == s.uid,
