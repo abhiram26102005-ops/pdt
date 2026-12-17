@@ -45,6 +45,30 @@ void main() {
     },
   );
 
+  test(
+    'only sent messages can be unsent and removals survive restart',
+    () async {
+      final store = MemoryStore();
+      final state = ExchangeState(store);
+      await state.enterDemo();
+      final received = state.notes.firstWhere((note) => note.to == state.uid);
+      await expectLater(
+        state.removeMessage(received, everyone: true),
+        throwsStateError,
+      );
+      await state.removeMessage(received, everyone: false);
+      await state.send(received.from, 'temporary');
+      final sent = state.notes.last;
+      await state.removeMessage(sent, everyone: true);
+      final restored = ExchangeState(store);
+      await restored.restore();
+      expect(
+        restored.notes.where((n) => n.id == sent.id || n.id == received.id),
+        isEmpty,
+      );
+    },
+  );
+
   test('demo exchange progression and credits survive restart', () async {
     final store = MemoryStore();
     final state = ExchangeState(store, clock: () => now);

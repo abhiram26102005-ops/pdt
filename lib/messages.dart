@@ -448,6 +448,7 @@ class _ConversationState extends State<Conversation> {
                         itemCount: messages.length,
                         itemBuilder: (context, index) {
                           final item = messages[index];
+                          final Widget content;
                           if (s.online &&
                               item.text.startsWith(callPrefix) &&
                               callId.hasMatch(
@@ -456,7 +457,7 @@ class _ConversationState extends State<Conversation> {
                             final room = Uri.parse(
                               item.text.substring('Call invitation: '.length),
                             );
-                            return Align(
+                            content = Align(
                               alignment: item.from == s.uid
                                   ? Alignment.centerRight
                                   : Alignment.centerLeft,
@@ -466,11 +467,71 @@ class _ConversationState extends State<Conversation> {
                                 onPressed: () => joinCall(context, room),
                               ),
                             );
+                          } else {
+                            content = Bubble(
+                              item.text,
+                              own: item.from == s.uid,
+                              detail: dateLabel(context, item.time),
+                            );
                           }
-                          return Bubble(
-                            item.text,
-                            own: item.from == s.uid,
-                            detail: dateLabel(context, item.time),
+                          final sent = item.from == s.uid;
+                          return Row(
+                            children: [
+                              Expanded(child: content),
+                              PopupMenuButton<bool>(
+                                tooltip: 'Message options',
+                                enabled: !s.busy,
+                                itemBuilder: (_) => [
+                                  const PopupMenuItem(
+                                    value: false,
+                                    child: Text('Delete for me'),
+                                  ),
+                                  if (sent)
+                                    const PopupMenuItem(
+                                      value: true,
+                                      child: Text('Delete for everyone'),
+                                    ),
+                                ],
+                                onSelected: (everyone) async {
+                                  final label = everyone
+                                      ? 'Delete for everyone'
+                                      : 'Delete for me';
+                                  final confirmed = await showDialog<bool>(
+                                    context: context,
+                                    builder: (dialog) => AlertDialog(
+                                      title: Text('$label?'),
+                                      content: Text(
+                                        everyone
+                                            ? 'Remove this message from both sides of the chat?'
+                                            : 'Remove this message from your view only?',
+                                      ),
+                                      actions: [
+                                        TextButton(
+                                          onPressed: () =>
+                                              Navigator.pop(dialog, false),
+                                          child: const Text('Cancel'),
+                                        ),
+                                        TextButton(
+                                          onPressed: () =>
+                                              Navigator.pop(dialog, true),
+                                          child: Text(label),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                  if (confirmed == true && context.mounted) {
+                                    await perform(
+                                      context,
+                                      s,
+                                      () => s.removeMessage(
+                                        item,
+                                        everyone: everyone,
+                                      ),
+                                    );
+                                  }
+                                },
+                              ),
+                            ],
                           );
                         },
                       ),

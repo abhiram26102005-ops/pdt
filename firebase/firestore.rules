@@ -65,6 +65,14 @@ service cloud.firestore {
     }
 
     match /messages/{messageId} {
+      function hidesOnly(field) {
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly([field])
+          && request.resource.data[field] == true;
+      }
+      allow update: if participant(resource.data)
+        && ((request.auth.uid == resource.data.from && hidesOnly('hiddenFromSender'))
+          || (request.auth.uid == resource.data.to && hidesOnly('hiddenFromRecipient')));
+      allow delete: if signedIn() && request.auth.uid == resource.data.from;
       allow read: if participant(resource.data);
       allow create: if signedIn() && request.auth.uid == request.resource.data.from
         && request.resource.data.keys().hasOnly(['id', 'from', 'to', 'participants', 'text', 'time'])

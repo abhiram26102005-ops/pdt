@@ -299,7 +299,16 @@ class ExchangeState extends ChangeNotifier {
       if (member?.id != id || revision != _recordsRevision) return;
       final partners = <String>{};
       final updatedExchanges = rows[1].map(Exchange.from).toList();
-      final updatedNotes = rows[2].map(Note.from).toList();
+      final updatedNotes = rows[2]
+          .where(
+            (row) =>
+                row[row['from'] == id
+                    ? 'hiddenFromSender'
+                    : 'hiddenFromRecipient'] !=
+                true,
+          )
+          .map(Note.from)
+          .toList();
       for (final e in updatedExchanges) {
         partners.add(e.partner(id));
       }
@@ -437,6 +446,27 @@ class ExchangeState extends ChangeNotifier {
     if (online) await cloud.put('messages', note.id, note.toJson());
     _recordsRevision++;
     notes = [...notes, note];
+    await _save();
+  }
+
+  Future<void> removeMessage(Note note, {required bool everyone}) async {
+    final owner = uid;
+    final sent = note.from == owner;
+    if ((!sent && note.to != owner) || (everyone && !sent)) {
+      throw StateError('You cannot remove this message.');
+    }
+    if (online) {
+      if (everyone) {
+        await cloud.unsendMessage(note.id);
+      } else {
+        await cloud.put('messages', note.id, {
+          sent ? 'hiddenFromSender' : 'hiddenFromRecipient': true,
+        }, merge: true);
+      }
+    }
+    if (member?.id != owner) return;
+    _recordsRevision++;
+    notes = notes.where((n) => n.id != note.id).toList();
     await _save();
   }
 

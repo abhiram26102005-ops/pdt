@@ -262,6 +262,14 @@ class FirebaseGateway {
     );
   }
 
+  Future<void> unsendMessage(String id) async {
+    await _request(
+      'DELETE',
+      Uri.parse('$_documents/messages/$id'),
+      authenticated: true,
+    );
+  }
+
   Future<void> transition(Exchange previous, Exchange next) async {
     final doc =
         await _request(
