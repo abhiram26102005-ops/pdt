@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import 'package:url_launcher/url_launcher.dart';
 
+import 'call_invite.dart' if (dart.library.js_interop) 'call_invite_web.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'data.dart' show randomId;
 import 'design.dart';
 import 'domain.dart';
@@ -386,11 +388,29 @@ class _ConversationState extends State<Conversation> {
               icon: const Icon(Icons.call_outlined),
               onPressed: !s.online || s.busy
                   ? null
-                  : () => perform(
-                      context,
-                      s,
-                      () => s.send(id, '$callPrefix${randomId()}'),
-                    ),
+                  : () async {
+                      final invite = '$callPrefix${randomId()}';
+                      final room = Uri.parse(
+                        invite.substring('Call invitation: '.length),
+                      );
+                      final manualJoin = await sendCallInvite(
+                        room,
+                        () => perform(context, s, () => s.send(id, invite)),
+                      );
+                      if (manualJoin && kIsWeb && context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: const Text(
+                              'Invitation sent. Tap Join call to open the room.',
+                            ),
+                            action: SnackBarAction(
+                              label: 'Join call',
+                              onPressed: () => joinCall(context, room),
+                            ),
+                          ),
+                        );
+                      }
+                    },
             ),
             IconButton(
               tooltip: 'Schedule learning session',
